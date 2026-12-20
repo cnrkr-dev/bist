@@ -89,13 +89,20 @@ def safe_upsert(supabase, table, records):
         return ok
 
 def to_py(v):
-    # numpy tiplerini python tipine çevir, NaN -> 0
     if pd.isna(v):
         return 0
     if isinstance(v, (np.integer,)):
         return int(v)
     if isinstance(v, (np.floating,)):
-        return float(v)
+        v = float(v)
+        # 1.0, 0.0 gibi tam sayıysa int gönder, integer sütun patlamasın
+        # Fiyat sütunu için de sorun değil, 7.0 -> 7 olarak numeric'e yazılır
+        if v.is_integer():
+            return int(v)
+        return v
+    if isinstance(v, float):
+        if v.is_integer():
+            return int(v)
     return v
 
 def fetch_one_day(d, supabase):
