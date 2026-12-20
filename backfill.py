@@ -27,6 +27,27 @@ DROP_COLUMNS = [
     "suspended",
 ]
 
+def parse_tr_number(x):
+    """15.78 -> 15.78, 15,78 -> 15.78, 1.578,25 -> 1578.25, boş -> 0"""
+    if pd.isna(x):
+        return 0
+    if isinstance(x, (int, float)):
+        return float(x)
+    s = str(x).strip().replace(" ", "")
+    if s == "" or s == "-":
+        return 0
+    # Hem nokta hem virgül varsa: 1.578,25 = Türkçe format
+    if "." in s and "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    # Sadece virgül varsa: 15,78
+    elif "," in s:
+        s = s.replace(",", ".")
+    # Sadece nokta varsa: 15.78 zaten doğru, dokunma
+    try:
+        return float(s)
+    except:
+        return 0
+
 def clean_col(c):
     c = str(c).strip().lower()
     c = c.replace("(%)", "pct").replace("%", "pct")
@@ -58,11 +79,17 @@ def fetch_one_day(d, supabase):
         print(f" Zip hatası: {e}")
         return 0
 
-    df = pd.read_csv(StringIO(text), sep=";", decimal=",", thousands=".", header=1)
+    df = pd.read_csv(StringIO(text), sep=";", header=1, dtype=str)
     df.columns = [clean_col(c) for c in df.columns]
     df["ticker"] = df["instrument_series_code"].astype(str).str.split(".").str[0]
     df["trade_date"] = pd.to_datetime(df["trade_date"]).dt.date.astype(str)
     df = df.dropna(subset=["instrument_series_code"])
+    TEXT_COLUMNS = {"ticker", "instrument_series_code", "trade_date", "instrument_name"}
+    for col in df.columns:
+        if col not in TEXT_COLUMNS and col not in DROP_COLUMNS:
+            sample = df[col].dropna().head(20).astype(str)
+            if sample.str.match(r"^-?[\d\.,\s]+$").mean() > 0.8:
+                df[col] = df[col].apply(parse_tr_number)
     df = df.fillna(0)
     df = df[df["instrument_group"] == "EQT"]
     if len(df) == 0:
