@@ -10,10 +10,23 @@ from supabase import create_client
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_KEY = os.environ["SUPABASE_KEY"]
-
-# Manuel çalıştırırsan tarih verebilirsin, yoksa bugünü alır
-# GitHub Actions'ta DATE env'i boşsa bugünü kullan
 DATE_STR = os.environ.get("DATE", "").strip()
+
+# bist_daily'ye aktarılmayacak sütunlar
+DROP_COLUMNS = [
+    "instrument_name",      # bist_stocks'ta tutuluyor
+    "market_sub_segment",
+    "market_segment",
+    "market",
+    "instrument_group",     # EQT filtrelemesi için kullanılıp sonra siliniyor
+    "instrument_type",
+    "instrument_class",
+    "trading_method",
+    "market_maker",
+    "gross_settlement",
+    "corporate_action",
+    "suspended",
+]
 
 def clean_col(c):
     c = str(c).strip().lower()
@@ -26,7 +39,7 @@ def fetch_one_day(d):
     yyyy = d.strftime("%Y")
     mm = d.strftime("%m")
     url = f"https://www.borsaistanbul.com/data/thb/{yyyy}/{mm}/thb{tarih_str}1.zip"
-    print(f"Deniyor: {d.date()} -> {url}")
+    print(f"Deniyor: {d} -> {url}")
 
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
     r = requests.get(url, headers=headers, timeout=60)
@@ -51,7 +64,19 @@ def fetch_one_day(d):
         return 0
 
     supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-    records = df.to_dict(orient="records")
+
+    # 1. Hisse isimlerini ayrı tabloya
+    if "instrument_name" in df.columns:
+        stocks_df = df[["ticker", "instrument_name"]].drop_duplicates(subset=["ticker"])
+        stock_records = stocks_df.to_dict(orient="records")
+        for i in range(0, len(stock_records), 500):
+            supabase.table("bist_stocks").upsert(stock_records[i:i+500]).execute()
+        print(f"  bist_stocks: {len(stock_records)} hisse güncellendi")
+
+    # 2. Günlük veriyi gereksiz sütunlar olmadan yükle
+    df_daily = df.drop(columns=[c for c in DROP_COLUMNS if c in df.columns], errors="ignore")
+    records = df_daily.to_dict(orient="records")
+    print(f"  Yüklenecek sütunlar: {list(df_daily.columns)}")
     for i in range(0, len(records), 500):
         supabase.table("bist_daily").upsert(records[i:i+500]).execute()
     print(f"  OK - {len(records)} satır yüklendi")
@@ -64,12 +89,10 @@ if __name__ == "__main__":
     else:
         target = datetime.now(tz).date()
 
-    # Hafta sonuysa hiç deneme
     if target.weekday() >= 5:
         print(f"{target} hafta sonu, atlandı")
     else:
         total = fetch_one_day(target)
-        # Bugünkü dosya henüz yayınlanmadıysa, dünü dene
         if total == 0:
             yesterday = target - timedelta(days=1)
             print("Bugün bulunamadı, dün deneniyor...")
