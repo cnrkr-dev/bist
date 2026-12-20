@@ -1,0 +1,27 @@
+name: BIST Score
+
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Tarih (YYYY-MM-DD), boş bırakırsan bugün'
+        required: false
+        default: ''
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Python kur
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Bağımlılıkları kur
+        run: pip install -r requirements.txt
+      - name: Skorları hesapla
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          DATE: ${{ inputs.date }}
+        run: python score.py
