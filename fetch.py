@@ -38,25 +38,66 @@ def clean_col(c):
     return c.strip("_")
 
 def parse_tr_number(x):
-    """15.78 -> 15.78, 15,78 -> 15.78, 1.578,25 -> 1578.25, boş -> 0"""
     if pd.isna(x):
-        return 0
+        return np.nan
     if isinstance(x, (int, float)):
         return float(x)
     s = str(x).strip().replace(" ", "")
     if s == "" or s == "-":
-        return 0
-    # Hem nokta hem virgül varsa: 1.578,25 = Türkçe format
+        return np.nan
     if "." in s and "," in s:
         s = s.replace(".", "").replace(",", ".")
-    # Sadece virgül varsa: 15,78
     elif "," in s:
         s = s.replace(",", ".")
-    # Sadece nokta varsa: 15.78 zaten doğru, dokunma
     try:
         return float(s)
     except:
+        return np.nan
+
+def clean_frame(df):
+    # Sayısal sütunları bul ve tamamen sayıya çevir, bozuksa 0 yap
+    for col in list(df.columns):
+        if col in TEXT_COLUMNS or col in DROP_COLUMNS:
+            continue
+        sample = df[col].dropna().head(30).astype(str)
+        if len(sample) == 0:
+            continue
+        is_numeric = sample.str.match(r"^-?[\d\.,\s]+$").mean() > 0.8
+        if is_numeric:
+            df[col] = df[col].apply(parse_tr_number)
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
+        else:
+            # Metin sütunuysa boşları boş string yap
+            df[col] = df[col].fillna("")
+    return df
+
+def safe_upsert(supabase, table, records):
+    # Önce toplu dene, hata verirse tek tek dene, bozuk kaydı atla
+    try:
+        for i in range(0, len(records), 500):
+            supabase.table(table).upsert(records[i:i+500]).execute()
+        return len(records)
+    except Exception as e:
+        print(f"  Toplu upsert hatası {table}: {e}, tek tek deneniyor...")
+        ok = 0
+        for rec in records:
+            try:
+                supabase.table(table).upsert(rec).execute()
+                ok += 1
+            except Exception as e2:
+                print(f"  Atlanan bozuk kayıt {rec.get('ticker')} {rec.get('trade_date')}: {e2}")
+                continue
+        return ok
+
+def to_py(v):
+    # numpy tiplerini python tipine çevir, NaN -> 0
+    if pd.isna(v):
         return 0
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    if isinstance(v, (np.floating,)):
+        return float(v)
+    return v
 
 def fetch_one_day(d):
     tarih_str = d.strftime("%Y%m%d")
@@ -95,7 +136,7 @@ def fetch_one_day(d):
             if sample.str.match(r"^-?[\d\.,\s]+$").mean() > 0.8:
                 df[col] = df[col].apply(parse_tr_number)
 
-    df = df.fillna(0)
+    df = clean_frame(df)
 
     supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
@@ -108,6 +149,7 @@ def fetch_one_day(d):
 
     df_daily = df.drop(columns=[c for c in DROP_COLUMNS if c in df.columns], errors="ignore")
     records = df_daily.to_dict(orient="records")
+    records = [{k: to_py(v) for k, v in rec.items()} for rec in records]
     print(f"  Örnek kontrol - ilk satır closing_price: {records[0].get('closing_price')}")
     for i in range(0, len(records), 500):
         supabase.table("bist_daily").upsert(records[i:i+500]).execute()
