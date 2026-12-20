@@ -1,0 +1,33 @@
+name: BIST Daily
+
+on:
+  schedule:
+    # Hafta içi her gün 19:00 Türkiye saati = 16:00 UTC
+    - cron: '0 16 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Manuel tarih (YYYY-MM-DD), boş bırakırsan bugün'
+        required: false
+        default: ''
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Bağımlılıkları kur
+        run: pip install -r requirements.txt
+
+      - name: BIST verisini çek ve Supabase'e yükle
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          DATE: ${{ inputs.date }}
+        run: python fetch.py
