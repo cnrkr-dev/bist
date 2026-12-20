@@ -1,0 +1,30 @@
+name: BIST Backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: 'Başlangıç (YYYY-MM-DD)'
+        required: true
+        default: '2024-01-01'
+      end_date:
+        description: 'Bitiş (YYYY-MM-DD)'
+        required: true
+        default: '2024-01-31'
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Python kur
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Bağımlılıkları kur
+        run: pip install -r requirements.txt
+      - name: Toplu aktarım
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: python backfill.py ${{ inputs.start_date }} ${{ inputs.end_date }}
