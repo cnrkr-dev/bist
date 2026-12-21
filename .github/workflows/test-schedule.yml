@@ -1,0 +1,17 @@
+name: Test Schedule
+
+on:
+  schedule:
+    # Her 5 dakikada bir
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Saati yazdır
+        run: |
+          echo "UTC saat: $(date -u)"
+          echo "İstanbul saati: $(TZ=Europe/Istanbul date)"
+          echo "Schedule çalışıyor!"
