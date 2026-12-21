@@ -2,8 +2,9 @@ name: BIST Daily
 
 on:
   schedule:
-    # Hafta içi her gün 19:00 Türkiye saati = 16:00 UTC
+    # Hafta içi 19:00 ve 20:00 Türkiye saati
     - cron: '0 16 * * 1-5'
+    - cron: '0 17 * * 1-5'
   workflow_dispatch:
     inputs:
       date:
