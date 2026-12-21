@@ -1,9 +1,6 @@
 name: Test Schedule
 
 on:
-  schedule:
-    # Her 5 dakikada bir
-    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 jobs:
