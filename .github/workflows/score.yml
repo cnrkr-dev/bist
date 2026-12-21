@@ -1,10 +1,10 @@
-name: BIST Score
+name: BIST Score v2
 
 on:
   workflow_dispatch:
     inputs:
       date:
-        description: 'Tarih (YYYY-MM-DD), boş bırakırsan bugün'
+        description: 'Tarih (boş = tümünü hesapla)'
         required: false
         default: ''
 
@@ -13,15 +13,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Python kur
-        uses: actions/setup-python@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-      - name: Bağımlılıkları kur
-        run: pip install -r requirements.txt
-      - name: Skorları hesapla
+      - run: pip install -r requirements.txt
+      - name: Skor v2 hesapla
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-          DATE: ${{ inputs.date }}
-        run: python score.py
+        run: python score_v2.py
