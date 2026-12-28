@@ -26,6 +26,7 @@ DROP_COLUMNS = [
     "gross_settlement",
     "corporate_action",
     "suspended",
+    "number_of_contracts_at_opening_session",
 ]
 
 # Sayıya çevrilecek sütunlar - isimden bulacağız, elle tek tek yazmaya gerek yok
